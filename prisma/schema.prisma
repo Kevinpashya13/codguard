@@ -1,0 +1,121 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model BuyerProfile {
+  phone_number      String    @id @db.VarChar(32)
+  display_name_last String?   @db.VarChar(120)
+  total_cod_orders  Int       @default(0)
+  cod_success_count Int       @default(0)
+  cod_rto_count     Int       @default(0)
+  is_flagged        Boolean   @default(false)
+  last_order_at     DateTime? @db.Timestamptz(6)
+  updated_at        DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+
+  orders Order[]
+
+  @@map("buyer_profiles")
+}
+
+model Order {
+  id                    String   @id @default(uuid()) @db.Uuid
+  external_order_id     String   @unique @db.VarChar(64)
+  store_name            String   @db.VarChar(120)
+  customer_name         String   @db.VarChar(120)
+  phone_number          String   @db.VarChar(32)
+  address_raw           String   @db.Text
+  district_name         String?  @db.VarChar(80)
+  postal_code           String   @db.VarChar(16)
+  geo_lat               Float?
+  geo_lng               Float?
+  geo_match_status      String   @default("UNCHECKED") @db.VarChar(24)
+  total_amount_idr      Int
+  shipping_cost_est_idr Int      @default(24000)
+  items_json            Json
+  callback_url          String?  @db.Text
+  risk_score            Int      @default(0) @db.SmallInt
+  risk_level            String   @default("PENDING") @db.VarChar(16)
+  risk_breakdown_json   Json     @default("{}")
+  status                String   @default("RECEIVED") @db.VarChar(32)
+  agent_recommendation  String?  @db.VarChar(32)
+  agent_summary_plain   String?  @db.Text
+  human_decision_note   String?  @db.Text
+  order_created_hour    Int      @default(12) @db.SmallInt
+  created_at            DateTime @default(now()) @db.Timestamptz(6)
+  updated_at            DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  buyer_profile         BuyerProfile          @relation(fields: [phone_number], references: [phone_number])
+  agent_runs            AgentRun[]
+  verification_messages VerificationMessage[]
+  shipment              Shipment?
+
+  @@index([status, risk_score(sort: Desc)], map: "idx_orders_status_risk")
+  @@map("orders")
+}
+
+model AgentRun {
+  id              String   @id @default(uuid()) @db.Uuid
+  order_id        String   @db.Uuid
+  step_number     Int      @db.SmallInt
+  thought_summary String   @db.Text
+  tool_name       String   @db.VarChar(64)
+  tool_input_json Json
+  tool_output_json Json
+  duration_ms     Int      @default(0)
+  created_at      DateTime @default(now()) @db.Timestamptz(6)
+
+  order Order @relation(fields: [order_id], references: [id], onDelete: Cascade)
+
+  @@index([order_id, step_number], map: "idx_agent_runs_order")
+  @@map("agent_runs")
+}
+
+model VerificationMessage {
+  id                   String   @id @default(uuid()) @db.Uuid
+  order_id             String   @db.Uuid
+  sender               String   @db.VarChar(16)
+  channel              String   @default("WEB_SIMULATOR") @db.VarChar(24)
+  message_text         String   @db.Text
+  intent_analysis_json Json?
+  created_at           DateTime @default(now()) @db.Timestamptz(6)
+
+  order Order @relation(fields: [order_id], references: [id], onDelete: Cascade)
+
+  @@map("verification_messages")
+}
+
+model Shipment {
+  id                   String   @id @default(uuid()) @db.Uuid
+  order_id             String   @unique @db.Uuid
+  decision_type        String   @db.VarChar(24)
+  courier_name         String?  @db.VarChar(40)
+  waybill_number       String?  @db.VarChar(64)
+  label_pdf_url        String?  @db.Text
+  prepaid_payment_url  String?  @db.Text
+  prepaid_discount_idr Int      @default(0)
+  prepaid_status       String   @default("NONE") @db.VarChar(24)
+  idempotency_key      String   @unique @db.VarChar(80)
+  approved_by          String   @db.VarChar(120)
+  approved_at          DateTime @default(now()) @db.Timestamptz(6)
+
+  order Order @relation(fields: [order_id], references: [id], onDelete: Cascade)
+
+  @@map("shipments")
+}
+
+model AgentSetting {
+  id                         String   @id @default("default") @db.VarChar(32)
+  chat_threshold_score       Int      @default(40)
+  new_buyer_cod_limit_idr    Int      @default(300000)
+  prepaid_discount_idr       Int      @default(10000)
+  red_zones_json             Json
+  store_webhook_callback_url String?  @db.Text
+  updated_at                 DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("agent_settings")
+}

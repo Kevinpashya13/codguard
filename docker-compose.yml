@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: codguard_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: codguard_dev_password
+      POSTGRES_DB: codguard
+    ports:
+      - "5432:5432"
+    volumes:
+      - codguard_pgdata:/var/lib/postgresql/data
+
+volumes:
+  codguard_pgdata:
